@@ -1,0 +1,7 @@
+google-genai
+pydantic
+python-dotenv
+py_trees
+pillow
+streamlit
+matplotlib

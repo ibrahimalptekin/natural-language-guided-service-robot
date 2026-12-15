@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+data/frames/*.png
+data/frames/*.jpg
+*.mp4
+.vscode/
+.DS_Store
