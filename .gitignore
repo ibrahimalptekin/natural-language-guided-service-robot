@@ -8,3 +8,5 @@ data/frames/*.jpg
 *.mp4
 .vscode/
 .DS_Store
+data/ipc/*.json
+data/ipc/*.tmp

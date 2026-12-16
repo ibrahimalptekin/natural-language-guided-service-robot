@@ -7,14 +7,17 @@
   "rooms": {
     "koridor": {
       "center": [0.0, 0.0],
+      "look_at": [0.0, -2.6],
       "accessible": true
     },
     "toplanti_odasi": {
       "center": [2.0, 1.5],
+      "look_at": [3.0, 1.8],
       "accessible": true
     },
     "calisma_alani": {
       "center": [-2.0, 1.5],
+      "look_at": [-3.0, 1.8],
       "accessible": true
     }
   },
@@ -23,20 +26,21 @@
       "id": "toplanti_masasi",
       "name": "toplanti masasi",
       "room": "toplanti_odasi",
-      "position": [3.0, 1.8],
+      "position": [2.85, 1.65, 0.76],
       "has_free_space": true
     },
     {
       "id": "calisma_masasi",
       "name": "calisma masasi",
       "room": "calisma_alani",
-      "position": [-3.0, 1.8],
+      "position": [-2.85, 1.65, 0.76],
       "has_free_space": true
     }
   ],
   "objects": [
     {
       "id": "dosya_kirmizi_1",
+      "def_name": "DOSYA_KIRMIZI_1",
       "name": "kirmizi dosya",
       "color": "kirmizi",
       "room": "toplanti_odasi",
@@ -46,6 +50,7 @@
     },
     {
       "id": "dosya_mavi_1",
+      "def_name": "DOSYA_MAVI_1",
       "name": "mavi dosya",
       "color": "mavi",
       "room": "toplanti_odasi",
@@ -55,6 +60,7 @@
     },
     {
       "id": "kupa_1",
+      "def_name": "KUPA_1",
       "name": "beyaz kupa",
       "color": "beyaz",
       "room": "calisma_alani",
@@ -64,6 +70,7 @@
     },
     {
       "id": "dolap_1",
+      "def_name": "DOLAP_1",
       "name": "evrak dolabi",
       "color": "gri",
       "room": "koridor",
@@ -73,3 +80,4 @@
     }
   ]
 }
+

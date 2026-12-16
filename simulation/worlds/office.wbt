@@ -1,0 +1,127 @@
+#VRML_SIM R2023b utf8
+
+EXTERNPROTO "webots://projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "webots://projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "webots://projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "webots://projects/objects/apartment_structure/protos/Wall.proto"
+EXTERNPROTO "webots://projects/objects/tables/protos/Table.proto"
+EXTERNPROTO "webots://projects/robots/adept/pioneer3/protos/Pioneer3dx.proto"
+
+WorldInfo {
+  basicTimeStep 32
+}
+Viewpoint {
+  orientation 0 1 0 0.6
+  position -6.5 0 4.5
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+  castShadows FALSE
+}
+RectangleArena {
+  floorSize 8 6
+  wallHeight 1.2
+}
+Wall {
+  translation 1 -1.5 0
+  name "duvar_sag"
+  size 0.15 3 1.2
+}
+Wall {
+  translation -1 -1.5 0
+  name "duvar_sol"
+  size 0.15 3 1.2
+}
+Table {
+  translation 3 1.8 0
+  name "toplanti_masasi"
+  size 1 0.8 0.74
+}
+Table {
+  translation -3 1.8 0
+  name "calisma_masasi"
+  size 1 0.8 0.74
+}
+DEF DOSYA_KIRMIZI_1 Solid {
+  translation 2.85 1.65 0.76
+  name "dosya_kirmizi_1"
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 1 0 0
+        roughness 0.8
+        metalness 0
+      }
+      geometry Box {
+        size 0.28 0.2 0.04
+      }
+    }
+  ]
+}
+DEF DOSYA_MAVI_1 Solid {
+  translation 2.85 2 0.76
+  name "dosya_mavi_1"
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0 0 1
+        roughness 0.8
+        metalness 0
+      }
+      geometry Box {
+        size 0.28 0.2 0.04
+      }
+    }
+  ]
+}
+DEF KUPA_1 Solid {
+  translation -2.85 1.8 0.8
+  name "kupa_1"
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.95 0.95 0.95
+        roughness 0.5
+        metalness 0
+      }
+      geometry Cylinder {
+        height 0.12
+        radius 0.045
+      }
+    }
+  ]
+}
+DEF DOLAP_1 Solid {
+  translation 0 -2.6 0.6
+  name "dolap_1"
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.5 0.5 0.5
+        roughness 0.7
+        metalness 0.1
+      }
+      geometry Box {
+        size 0.8 0.45 1.2
+      }
+    }
+  ]
+}
+DEF ROBOT Pioneer3dx {
+  translation 0 0 0.0975
+  controller "robot_controller"
+  supervisor TRUE
+  extensionSlot [
+    Camera {
+      translation 0.15 0 0.95
+      rotation 0 1 0 0.25
+      width 640
+      height 480
+    }
+    GPS {
+    }
+    Compass {
+    }
+  ]
+}
