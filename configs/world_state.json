@@ -1,0 +1,75 @@
+{
+  "robot": {
+    "location": "koridor",
+    "position": [0.0, 0.0],
+    "holding": null
+  },
+  "rooms": {
+    "koridor": {
+      "center": [0.0, 0.0],
+      "accessible": true
+    },
+    "toplanti_odasi": {
+      "center": [2.0, 1.5],
+      "accessible": true
+    },
+    "calisma_alani": {
+      "center": [-2.0, 1.5],
+      "accessible": true
+    }
+  },
+  "surfaces": [
+    {
+      "id": "toplanti_masasi",
+      "name": "toplanti masasi",
+      "room": "toplanti_odasi",
+      "position": [2.2, 1.8],
+      "has_free_space": true
+    },
+    {
+      "id": "calisma_masasi",
+      "name": "calisma masasi",
+      "room": "calisma_alani",
+      "position": [-2.2, 1.8],
+      "has_free_space": true
+    }
+  ],
+  "objects": [
+    {
+      "id": "dosya_kirmizi_1",
+      "name": "kirmizi dosya",
+      "color": "kirmizi",
+      "room": "toplanti_odasi",
+      "surface_id": "toplanti_masasi",
+      "graspable": true,
+      "visually_verified": false
+    },
+    {
+      "id": "dosya_mavi_1",
+      "name": "mavi dosya",
+      "color": "mavi",
+      "room": "toplanti_odasi",
+      "surface_id": "toplanti_masasi",
+      "graspable": true,
+      "visually_verified": false
+    },
+    {
+      "id": "kupa_1",
+      "name": "beyaz kupa",
+      "color": "beyaz",
+      "room": "calisma_alani",
+      "surface_id": "calisma_masasi",
+      "graspable": true,
+      "visually_verified": false
+    },
+    {
+      "id": "dolap_1",
+      "name": "evrak dolabi",
+      "color": "gri",
+      "room": "koridor",
+      "surface_id": null,
+      "graspable": false,
+      "visually_verified": true
+    }
+  ]
+}

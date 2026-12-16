@@ -1,0 +1,34 @@
+{
+  "skills": [
+    {
+      "name": "navigate_to",
+      "description": "Robotu belirtilen odaya goturur.",
+      "required_param": "room"
+    },
+    {
+      "name": "inspect_room",
+      "description": "Bulunulan odada kamerayla gorsel dogrulama yapar ve nesneleri teyit eder.",
+      "required_param": "room"
+    },
+    {
+      "name": "pick",
+      "description": "Ayni odadaki kavranabilir (graspable=true) nesneyi alir.",
+      "required_param": "object_id"
+    },
+    {
+      "name": "place",
+      "description": "Robotun elindeki nesneyi belirtilen yuzeye/masaya birakir.",
+      "required_param": "surface_id"
+    },
+    {
+      "name": "ask_user",
+      "description": "Komut eksik, muglak veya celiskiliyse kullanicidan aciklama ister.",
+      "required_param": "question"
+    },
+    {
+      "name": "safe_stop",
+      "description": "Komut guvensiz veya fiziksel olarak imkansizsa robotu guvenli durusa alir.",
+      "required_param": "reason"
+    }
+  ]
+}
