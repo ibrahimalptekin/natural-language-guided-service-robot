@@ -23,14 +23,14 @@
       "id": "toplanti_masasi",
       "name": "toplanti masasi",
       "room": "toplanti_odasi",
-      "position": [2.2, 1.8],
+      "position": [3.0, 1.8],
       "has_free_space": true
     },
     {
       "id": "calisma_masasi",
       "name": "calisma masasi",
       "room": "calisma_alani",
-      "position": [-2.2, 1.8],
+      "position": [-3.0, 1.8],
       "has_free_space": true
     }
   ],
