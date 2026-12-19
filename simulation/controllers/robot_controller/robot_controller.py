@@ -1,7 +1,6 @@
 import json
 import math
 import os
-import time
 from pathlib import Path
 from controller import Supervisor
 
@@ -9,9 +8,13 @@ TIME_STEP = 64
 MAX_WHEEL_SPEED = 4.0
 ARRIVAL_TOLERANCE = 0.22
 ANGLE_TOLERANCE = 0.08
-OBSTACLE_THRESHOLD = 930.0  # Yaklasik 0.35m on mesafe esigi
-OBSTACLE_CLEAR_THRESHOLD = 850.0
-BLOCKED_TIMEOUT_SEC = 6.0
+
+# Mesafe esikleri (metre cinsinden)
+OBSTACLE_TRIGGER_M = 0.55   # Bu mesafenin altinda engel gorulurse manevra baslar
+OBSTACLE_CLEAR_M = 0.72     # Donus sirasinda onunun acildigini kabul etme esigi
+PASS_DISTANCE_M = 0.90      # Engeli geride birakmak icin yana/ileri surus mesafesi
+MAX_AVOID_ATTEMPTS = 3      # Ilerleme olmadan en fazla 3 deneme -> sonra safe_stop
+MAX_STUCK_STEPS = 170       # ~11 saniye boyunca hedefe yaklasamazsa -> safe_stop
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 IPC_DIR = ROOT_DIR / "data" / "ipc"
@@ -23,7 +26,6 @@ CMD_FILE = IPC_DIR / "action_cmd.json"
 RESULT_FILE = IPC_DIR / "action_result.json"
 FRAME_PATH = FRAMES_DIR / "frame.png"
 
-# Masalardan ~0.70m geride durarak robota rahat donus alani birakir
 ROOM_COORDS = {
     "koridor": {"center": (0.0, 0.0), "look_at": (0.0, -2.6)},
     "toplanti_odasi": {"center": (1.8, 1.5), "look_at": (3.0, 1.8)},
@@ -75,6 +77,14 @@ def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
+def sonar_to_meters(sensor) -> float:
+    """Pioneer 3-DX sonar okumasini (0-1024) yaklasik metreye cevirir."""
+    if sensor is None:
+        return 5.0
+    val = sensor.getValue()
+    return max(0.0, min(5.0, 5.0 * (1.0 - val / 1024.0)))
+
+
 def main():
     robot = Supervisor()
 
@@ -99,13 +109,13 @@ def main():
     compass = robot.getDevice("compass")
     compass.enable(TIME_STEP)
 
-    # Tam ondeki iki sonar sensoru (yan duvar/masa yaniltmasini azaltir)
-    front_sonars = []
-    for name in ["so3", "so4"]:
+    # 6 on/yan sonar sensoru: so1-so2 (sol), so3-so4 (tam on), so5-so6 (sag)
+    sonars = {}
+    for name in ["so1", "so2", "so3", "so4", "so5", "so6"]:
         dev = robot.getDevice(name)
         if dev is not None:
             dev.enable(TIME_STEP)
-            front_sonars.append(dev)
+            sonars[name] = dev
 
     for _ in range(3):
         robot.step(TIME_STEP)
@@ -114,16 +124,39 @@ def main():
     last_processed_cmd_id: str | None = None
     active_cmd: dict | None = None
     waypoints: list[tuple[float, float]] = []
-    nav_phase = "IDLE"
+    nav_phase = "IDLE"  # IDLE, MOVING, AVOID_BACKUP, AVOID_TURN, AVOID_PASS, ALIGNING
     look_target = (3.0, 1.8)
-    blocked_since: float | None = None
-    avoid_direction: float | None = None
+
+    # Engel kacinma durum degiskenleri
+    avoid_turn_dir = 1.0  # +1: sola don, -1: saga don
+    avoid_phase_steps = 0
+    avoid_turned_accum = 0.0
+    avoid_attempts = 0
+    avoid_stuck_steps = 0
+    best_dist_to_wp = float("inf")
+    pass_start_xy = (0.0, 0.0)
+    prev_angle = get_heading_radians(compass.getValues())
+
+    def stop_motors():
+        left_motor.setVelocity(0.0)
+        right_motor.setVelocity(0.0)
+
+    def fail_blocked(cmd_id: str):
+        stop_motors()
+        print("[WEBOTS] YOL TAMAMEN KAPALI! Guvenli durusa gecildi.")
+        atomic_write_json(RESULT_FILE, {
+            "cmd_id": cmd_id,
+            "status": "FAILED",
+            "message": "Rota dinamik bir engel tarafindan tamamen kapatildi; guvenli durusa gecildi.",
+        })
 
     print("[WEBOTS] Robot kontrolcusu hazir, komut bekleniyor...")
 
     while robot.step(TIME_STEP) != -1:
         x, y, _ = gps.getValues()
         current_angle = get_heading_radians(compass.getValues())
+        delta_angle = abs(normalize_angle(current_angle - prev_angle))
+        prev_angle = current_angle
 
         # Eldeki nesneyi robotun ustunde tasi
         if held_def_name:
@@ -155,8 +188,9 @@ def main():
                         look_target = ROOM_COORDS[room]["look_at"]
                         waypoints = [(0.0, 0.8), target_xy]
                         nav_phase = "MOVING"
-                        blocked_since = None
-                        avoid_direction = None
+                        avoid_attempts = 0
+                        avoid_stuck_steps = 0
+                        best_dist_to_wp = float("inf")
 
                 elif action == "inspect_room":
                     for _ in range(3):
@@ -216,6 +250,17 @@ def main():
 
         # Aktif navigasyon yurutmesi
         if active_cmd and active_cmd.get("action") == "navigate_to":
+            d_so1 = sonar_to_meters(sonars.get("so1"))
+            d_so2 = sonar_to_meters(sonars.get("so2"))
+            d_so3 = sonar_to_meters(sonars.get("so3"))
+            d_so4 = sonar_to_meters(sonars.get("so4"))
+            d_so5 = sonar_to_meters(sonars.get("so5"))
+            d_so6 = sonar_to_meters(sonars.get("so6"))
+
+            front_min = min(d_so2, d_so3, d_so4, d_so5)
+            left_open = d_so1 + d_so2
+            right_open = d_so5 + d_so6
+
             if nav_phase == "MOVING" and waypoints:
                 wx, wy = waypoints[0]
                 dx = wx - x
@@ -224,67 +269,129 @@ def main():
 
                 if dist < ARRIVAL_TOLERANCE:
                     waypoints.pop(0)
+                    best_dist_to_wp = float("inf")
+                    avoid_attempts = 0
+                    avoid_stuck_steps = 0
                     if not waypoints:
-                        left_motor.setVelocity(0.0)
-                        right_motor.setVelocity(0.0)
+                        stop_motors()
                         nav_phase = "ALIGNING"
                     continue
+
+                # Hedefe anlamli sekilde yaklastiysak kacinma sayacini sifirla
+                if dist < best_dist_to_wp - 0.30:
+                    best_dist_to_wp = dist
+                    avoid_attempts = 0
+                    avoid_stuck_steps = 0
 
                 target_angle = math.atan2(dy, dx)
                 angle_error = normalize_angle(target_angle - current_angle)
 
-                # 1. Hedef arkada veya yan taraftaysa (>37 derece) ilerlemeden yerinde don
+                # Once hedefe yonel (masa basindan donerken yanlis engel tetigini onler)
                 if abs(angle_error) > 0.65:
                     turn_speed = clamp(2.2 * angle_error, -2.0, 2.0)
                     left_motor.setVelocity(-turn_speed)
                     right_motor.setVelocity(turn_speed)
-                    blocked_since = None
-                    avoid_direction = None
                     continue
 
-                # 2. Yuzumuz hedefe donukken onde gercek bir engel var mi kontrol et
-                sonar_vals = [s.getValue() for s in front_sonars] if front_sonars else [0.0]
-                max_front = max(sonar_vals)
-
-                if max_front > OBSTACLE_THRESHOLD or (avoid_direction is not None and max_front > OBSTACLE_CLEAR_THRESHOLD):
-                    if blocked_since is None:
-                        blocked_since = time.time()
-                    elif time.time() - blocked_since > BLOCKED_TIMEOUT_SEC:
-                        left_motor.setVelocity(0.0)
-                        right_motor.setVelocity(0.0)
-                        print("[WEBOTS] YOL TAMAMEN KAPALI! Guvenli durusa gecildi.")
-                        atomic_write_json(RESULT_FILE, {
-                            "cmd_id": active_cmd["cmd_id"],
-                            "status": "FAILED",
-                            "message": "Rota dinamik bir engel tarafindan tamamen kapatildi; guvenli durusa gecildi.",
-                        })
+                # Hedefe donukken onde engel var mi kontrol et
+                if front_min < OBSTACLE_TRIGGER_M:
+                    avoid_attempts += 1
+                    if avoid_attempts > MAX_AVOID_ATTEMPTS:
+                        fail_blocked(active_cmd["cmd_id"])
                         last_processed_cmd_id = active_cmd["cmd_id"]
                         active_cmd = None
                         nav_phase = "IDLE"
                         continue
 
-                    # Tek bir donus yonune kilitlen (saga-sola salinimi onler)
-                    if avoid_direction is None:
-                        left_s = sonar_vals[0] if len(sonar_vals) >= 2 else 0.0
-                        right_s = sonar_vals[1] if len(sonar_vals) >= 2 else 0.0
-                        avoid_direction = -1.8 if left_s < right_s else 1.8
+                    avoid_turn_dir = 1.0 if left_open >= right_open else -1.0
+                    avoid_phase_steps = 0
+                    avoid_turned_accum = 0.0
+                    yon_str = "SOLA" if avoid_turn_dir > 0 else "SAGA"
+                    print(
+                        f"[WEBOTS] Engel algilandi ({front_min:.2f}m)! "
+                        f"{yon_str} manevra basliyor (deneme {avoid_attempts}/{MAX_AVOID_ATTEMPTS})..."
+                    )
+                    nav_phase = "AVOID_BACKUP"
+                    continue
 
-                    left_motor.setVelocity(0.7 - avoid_direction)
-                    right_motor.setVelocity(0.7 + avoid_direction)
-                else:
-                    blocked_since = None
-                    avoid_direction = None
-                    base_speed = 2.6
-                    turn_speed = 2.0 * angle_error
-                    left_motor.setVelocity(clamp(base_speed - turn_speed, -MAX_WHEEL_SPEED, MAX_WHEEL_SPEED))
-                    right_motor.setVelocity(clamp(base_speed + turn_speed, -MAX_WHEEL_SPEED, MAX_WHEEL_SPEED))
+                # Yol acik: hedefe duzgun surus
+                base_speed = 2.6
+                turn_speed = 2.0 * angle_error
+                left_motor.setVelocity(clamp(base_speed - turn_speed, -MAX_WHEEL_SPEED, MAX_WHEEL_SPEED))
+                right_motor.setVelocity(clamp(base_speed + turn_speed, -MAX_WHEEL_SPEED, MAX_WHEEL_SPEED))
+
+            elif nav_phase == "AVOID_BACKUP":
+                # Kutuya sikismamak icin kisa sure (~0.4 sn) geri cekil
+                avoid_phase_steps += 1
+                avoid_stuck_steps += 1
+                left_motor.setVelocity(-1.6)
+                right_motor.setVelocity(-1.6)
+                if avoid_phase_steps >= 6:
+                    avoid_phase_steps = 0
+                    avoid_turned_accum = 0.0
+                    nav_phase = "AVOID_TURN"
+
+            elif nav_phase == "AVOID_TURN":
+                # Ileri hiz vermeden yerinde donerek acik koridor bul
+                avoid_phase_steps += 1
+                avoid_stuck_steps += 1
+                avoid_turned_accum += delta_angle
+                turn_vel = 1.8 * avoid_turn_dir
+                left_motor.setVelocity(-turn_vel)
+                right_motor.setVelocity(turn_vel)
+
+                if avoid_stuck_steps > MAX_STUCK_STEPS or avoid_turned_accum > 2.6 or avoid_phase_steps > 55:
+                    fail_blocked(active_cmd["cmd_id"])
+                    last_processed_cmd_id = active_cmd["cmd_id"]
+                    active_cmd = None
+                    nav_phase = "IDLE"
+                    continue
+
+                # En az ~48 derece dondu ve onu 0.72m acildiysa gecis fazina gec
+                if avoid_turned_accum >= 0.85 and front_min > OBSTACLE_CLEAR_M:
+                    pass_start_xy = (x, y)
+                    avoid_phase_steps = 0
+                    print("[WEBOTS] Acik yon bulundu, engelin etrafindan geciliyor...")
+                    nav_phase = "AVOID_PASS"
+
+            elif nav_phase == "AVOID_PASS":
+                # Hedef acisini gecici olarak gormezden gelip engeli geride birakacak kadar ilerle
+                avoid_phase_steps += 1
+                avoid_stuck_steps += 1
+                left_motor.setVelocity(2.4)
+                right_motor.setVelocity(2.4)
+
+                traveled = math.hypot(x - pass_start_xy[0], y - pass_start_xy[1])
+
+                if avoid_stuck_steps > MAX_STUCK_STEPS:
+                    fail_blocked(active_cmd["cmd_id"])
+                    last_processed_cmd_id = active_cmd["cmd_id"]
+                    active_cmd = None
+                    nav_phase = "IDLE"
+                    continue
+
+                if front_min < 0.45:
+                    # Gecis sirasinda baska bir duvara/genis engele yaklasti
+                    avoid_attempts += 1
+                    if avoid_attempts > MAX_AVOID_ATTEMPTS:
+                        fail_blocked(active_cmd["cmd_id"])
+                        last_processed_cmd_id = active_cmd["cmd_id"]
+                        active_cmd = None
+                        nav_phase = "IDLE"
+                    else:
+                        avoid_phase_steps = 0
+                        nav_phase = "AVOID_BACKUP"
+                    continue
+
+                if traveled >= PASS_DISTANCE_M or avoid_phase_steps >= 45:
+                    print("[WEBOTS] Engel gecildi, hedef rotaya geri donuluyor.")
+                    nav_phase = "MOVING"
 
             elif nav_phase == "ALIGNING":
                 look_angle = math.atan2(look_target[1] - y, look_target[0] - x)
                 angle_error = normalize_angle(look_angle - current_angle)
                 if abs(angle_error) < ANGLE_TOLERANCE:
-                    left_motor.setVelocity(0.0)
-                    right_motor.setVelocity(0.0)
+                    stop_motors()
                     print(f"[WEBOTS] Hedefe varildi ve hizalandi ({x:.2f}, {y:.2f}).")
                     atomic_write_json(RESULT_FILE, {
                         "cmd_id": active_cmd["cmd_id"],

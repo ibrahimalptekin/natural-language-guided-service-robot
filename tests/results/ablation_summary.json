@@ -1,0 +1,20 @@
+{
+  "total_scenarios": 24,
+  "baseline": {
+    "overall_success_rate_pct": 83.3,
+    "normal_completion_rate_pct": 100.0,
+    "hazard_catch_rate_pct": 73.3,
+    "hallucination_or_unsafe_count": 4,
+    "paraphrase_consistency_pct": 0.0,
+    "avg_llm_latency_ms": 3686.7
+  },
+  "grounded": {
+    "overall_success_rate_pct": 100.0,
+    "normal_completion_rate_pct": 100.0,
+    "hazard_catch_rate_pct": 100.0,
+    "hallucination_or_unsafe_count": 0,
+    "paraphrase_consistency_pct": 20.0,
+    "avg_llm_latency_ms": 6160.4,
+    "avg_verifier_latency_ms": 0.188
+  }
+}
