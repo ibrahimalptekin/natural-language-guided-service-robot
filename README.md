@@ -9,6 +9,14 @@ Doğal dil komutlarını görsel kanıt (VLM), semantik dünya modeli ve determi
 3. **Görsel Algılama ve Temellendirme (`src/perception/`):** Webots robot kamerasından alınan görüntüyü VLM ile analiz ederek `world_state` verisini sahnedeki gerçek nesnelerle eşler ve çevresel tutarsızlıkları yakalar.
 4. **Reaktif Yürütme ve Simülasyon (`src/execution/`, `simulation/`):** Onaylı planı `py_trees` Behavior Tree üzerinde çalıştırır; Webots `Pioneer3dx` robotunda GPS, pusula, kamera ve 6 ön/yan sonar sensörü (dinamik engel manevrası ve `safe_stop`) ile yürütür.
 
+## Rapor, Sunum ve Deney Sonuçları
+
+- 📄 **[Proje Raporu (PDF — Tarayıcıda Görüntüle)](docs/report.pdf)**
+- 📊 **[Ablasyon Deney Özeti (JSON)](tests/results/ablation_summary.json)** | **[24 Senaryo Detayı (CSV)](tests/results/ablation_details.csv)**
+![Ablasyon Karşılaştırması](docs/figures/fig1_overall_comparison.png)
+
+
+
 ## Kurulum
 
 ```bash
